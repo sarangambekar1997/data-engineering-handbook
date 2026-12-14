@@ -790,7 +790,44 @@ class DQRunner:
 | Failing the whole load for a handful of bad rows | Nothing loads; downstream teams get no data at all | Quarantine bad rows to a side table, load the rest, alert on the quarantine rate |
 | No record of past results | Can't answer "when did this start?" or spot trends | Persist every check result (table, check, status, value, run time) |
 | DQ owned only by the data team | The same upstream breakage keeps coming back | Data contracts with producers: schema, semantics, SLAs, change process |
-| Reconciling on counts only | Row counts match but amounts are wrong | Reconcile sums/checksums of key measures against the source |
+| Reconciling on counts and totals only | Offsetting errors can leave both checks green | Check key uniqueness, then compare amounts for each key against the source |
+
+Two one-cent errors in opposite directions can cancel each other out. In this
+[five-order reconciliation example](https://spreadsheettoapp.ai/case-studies/refund-csv-reconciliation),
+the row count and total both pass after one payout is reduced by a cent and
+another is increased by a cent. A comparison by text order ID finds both.
+
+Download the orders CSV and the text-ID payouts CSV linked in the example, save
+them as `orders.csv` and `payouts-text.csv`, and run this with Python:
+
+```python
+import csv
+from decimal import Decimal
+
+
+def load_amounts(path):
+    amounts = {}
+    with open(path, newline="", encoding="utf-8") as source:
+        for row in csv.DictReader(source):
+            key = row["OrderID"]
+            assert key and key not in amounts
+            amounts[key] = Decimal(row["Amount"])
+    return amounts
+
+
+orders = load_amounts("orders.csv")
+payouts = load_amounts("payouts-text.csv")
+payouts["9007199254740992"] -= Decimal("0.01")
+payouts["9007199254740993"] += Decimal("0.01")
+
+assert len(orders) == len(payouts) == 5
+assert sum(orders.values()) == sum(payouts.values()) == Decimal("52.10")
+changed_keys = sorted(
+    key for key in orders.keys() | payouts.keys()
+    if orders.get(key) != payouts.get(key)
+)
+assert changed_keys == ["9007199254740992", "9007199254740993"]
+```
 
 ---
 
