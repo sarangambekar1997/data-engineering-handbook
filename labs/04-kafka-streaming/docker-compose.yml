@@ -4,7 +4,7 @@ name: lab04
 
 services:
   kafka:
-    image: apache/kafka:4.3.1
+    image: apache/kafka:4.4.0
     container_name: lab04-kafka
     ports:
       - "9092:9092"
